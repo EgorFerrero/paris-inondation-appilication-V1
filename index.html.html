@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Paris Inondation — Vigilance collaborative</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --night:#0a0e1a;--navy:#0f1629;--blue:#1a3a6b;--cyan:#00c8ff;
+  --danger:#ff4444;--warn:#ff8c00;--safe:#00e676;--alice:#6c63ff;
+  --text:#e8f0ff;--muted:#7a8db0;
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:'DM Sans',sans-serif;background:var(--night);color:var(--text)}
+.app{display:flex;flex-direction:column;height:100vh;max-width:480px;margin:0 auto;position:relative;background:var(--navy)}
+
+.hdr{padding:12px 16px 10px;background:rgba(10,14,26,0.95);border-bottom:1px solid rgba(0,200,255,0.15);display:flex;align-items:center;gap:10px;z-index:50;flex-shrink:0}
+.hdr-title{font-family:'Space Mono',monospace;font-size:13px;color:var(--cyan);letter-spacing:1px}
+.hdr-sub{font-size:10px;color:var(--muted);margin-top:1px}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.hdr-status{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--safe)}
+.btn-help{width:26px;height:26px;border-radius:50%;background:rgba(0,200,255,0.12);border:1px solid rgba(0,200,255,0.3);color:var(--cyan);font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--safe);animation:pulse 2s infinite;flex-shrink:0}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.8)}}
+
+.search{padding:8px 12px;background:rgba(0,0,0,0.3);border-bottom:1px solid rgba(0,200,255,0.08);display:flex;gap:6px;flex-shrink:0;position:relative;z-index:40}
+.search-wrap{flex:1;position:relative}
+.search input{width:100%;padding:8px 32px 8px 12px;background:rgba(255,255,255,0.06);border:1px solid rgba(0,200,255,0.2);border-radius:8px;color:var(--text);font-size:12px;font-family:'DM Sans',sans-serif}
+.search input::placeholder{color:var(--muted)}
+.search input:focus{outline:none;border-color:var(--cyan)}
+.search-spinner{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;border:2px solid rgba(0,200,255,0.2);border-top-color:var(--cyan);border-radius:50%;animation:spin 0.7s linear infinite;display:none}
+@keyframes spin{to{transform:translateY(-50%) rotate(360deg)}}
+.suggestions{position:absolute;top:calc(100% + 2px);left:0;right:0;background:#0d1a30;border:1px solid rgba(0,200,255,0.3);border-radius:8px;z-index:500;display:none;max-height:180px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,0.5)}
+.suggestion{padding:9px 12px;font-size:11px;color:var(--text);cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;align-items:flex-start;gap:6px}
+.suggestion:hover{background:rgba(0,200,255,0.08);color:var(--cyan)}
+.suggestion:last-child{border-bottom:none}
+.sugg-icon{flex-shrink:0;margin-top:1px}
+.btn-loc{padding:8px 12px;background:linear-gradient(135deg,var(--blue),#1a5cbf);border:none;border-radius:8px;color:var(--cyan);font-size:11px;cursor:pointer;white-space:nowrap;flex-shrink:0}
+
+.map-zone{position:relative;flex:1;overflow:hidden;min-height:0}
+canvas#city{width:100%;height:100%;display:block}
+.map-overlay{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.risk-chip{background:rgba(255,68,68,0.9);border:1px solid #ff6666;border-radius:20px;padding:5px 12px;font-size:11px;font-weight:500;display:flex;align-items:center;gap:5px;font-family:'Space Mono',monospace;transition:background 0.5s}
+.water-lvl{background:rgba(10,14,26,0.85);border:1px solid rgba(0,200,255,0.3);border-radius:8px;padding:6px 10px;text-align:right}
+.water-val{font-family:'Space Mono',monospace;font-size:14px;color:var(--cyan)}
+.water-label{font-size:9px;color:var(--muted);margin-top:1px}
+.legend{position:absolute;bottom:10px;left:10px;background:rgba(10,14,26,0.8);border:1px solid rgba(0,200,255,0.15);border-radius:8px;padding:8px 10px;display:flex;gap:10px}
+.leg-item{display:flex;align-items:center;gap:4px;font-size:9px;color:var(--muted)}
+.leg-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+
+.tabs{display:flex;background:rgba(0,0,0,0.4);border-top:1px solid rgba(0,200,255,0.1);overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+.tabs::-webkit-scrollbar{display:none}
+.tab{padding:8px 12px;font-size:11px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;flex-shrink:0}
+.tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+
+.panel{background:rgba(0,0,0,0.5);flex-shrink:0;max-height:200px;overflow-y:auto;border-top:1px solid rgba(0,200,255,0.08)}
+.panel::-webkit-scrollbar{width:3px}
+.panel::-webkit-scrollbar-thumb{background:rgba(0,200,255,0.3);border-radius:2px}
+.p-item{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,0.04)}
+.p-item:last-child{border-bottom:none}
+.p-icon{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.p-name{font-size:12px;font-weight:500}
+.p-detail{font-size:10px;color:var(--muted);margin-top:1px}
+.p-right{margin-left:auto;text-align:right;flex-shrink:0}
+.p-dist{font-family:'Space Mono',monospace;font-size:11px;color:var(--cyan)}
+.p-status{width:7px;height:7px;border-radius:50%}
+.s-open{background:var(--safe)}.s-closed{background:var(--danger)}.s-risk{background:var(--warn)}
+.sec{display:none}.sec.active{display:block}
+
+.alice-btn{position:absolute;bottom:16px;right:16px;width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,var(--alice),#a78bfa);border:2px solid rgba(108,99,255,0.5);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 0 20px rgba(108,99,255,0.4);transition:transform 0.2s,box-shadow 0.2s;z-index:100;animation:float 3s ease-in-out infinite}
+.alice-btn:hover{transform:scale(1.1);box-shadow:0 0 30px rgba(108,99,255,0.6)}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.alice-chat{position:absolute;bottom:80px;right:12px;left:12px;background:rgba(10,14,26,0.97);border:1px solid rgba(108,99,255,0.4);border-radius:16px;display:none;flex-direction:column;box-shadow:0 0 40px rgba(108,99,255,0.2);z-index:200;max-height:65vh}
+.alice-chat.open{display:flex}
+.alice-header{padding:12px 14px;border-bottom:1px solid rgba(108,99,255,0.2);display:flex;align-items:center;gap:10px;flex-shrink:0}
+.alice-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--alice),#a78bfa);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;box-shadow:0 0 12px rgba(108,99,255,0.5)}
+.alice-name{font-family:'Space Mono',monospace;font-size:13px;color:var(--alice)}
+.alice-status{font-size:10px;color:var(--safe);display:flex;align-items:center;gap:4px}
+.alice-close{margin-left:auto;background:none;border:none;cursor:pointer;font-size:18px;padding:0 4px;color:var(--text)}
+.alice-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:120px}
+.alice-msgs::-webkit-scrollbar{width:3px}
+.alice-msgs::-webkit-scrollbar-thumb{background:rgba(108,99,255,0.3)}
+.msg{max-width:85%;padding:9px 12px;border-radius:12px;font-size:12px;line-height:1.6}
+.msg-alice{background:rgba(108,99,255,0.15);border:1px solid rgba(108,99,255,0.25);border-radius:12px 12px 12px 2px;align-self:flex-start}
+.msg-alice .msg-name{font-size:10px;color:var(--alice);margin-bottom:4px;font-weight:500}
+.msg-user{background:rgba(0,200,255,0.1);border:1px solid rgba(0,200,255,0.2);border-radius:12px 12px 2px 12px;align-self:flex-end;color:var(--cyan)}
+.msg-typing{display:flex;gap:4px;padding:4px 0}
+.dot-t{width:6px;height:6px;border-radius:50%;background:var(--alice);animation:typing 1.2s infinite}
+.dot-t:nth-child(2){animation-delay:0.2s}.dot-t:nth-child(3){animation-delay:0.4s}
+@keyframes typing{0%,60%,100%{transform:translateY(0);opacity:0.4}30%{transform:translateY(-4px);opacity:1}}
+.alice-quick{padding:8px 12px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;border-top:1px solid rgba(108,99,255,0.1);flex-shrink:0}
+.alice-quick::-webkit-scrollbar{display:none}
+.quick-btn{padding:5px 10px;background:rgba(108,99,255,0.12);border:1px solid rgba(108,99,255,0.3);border-radius:20px;font-size:10px;color:var(--alice);cursor:pointer;white-space:nowrap;flex-shrink:0}
+.alice-input{padding:10px 12px;border-top:1px solid rgba(108,99,255,0.15);display:flex;gap:8px;flex-shrink:0}
+.alice-input input{flex:1;background:rgba(255,255,255,0.05);border:1px solid rgba(108,99,255,0.25);border-radius:8px;padding:8px 12px;color:var(--text);font-size:12px;font-family:'DM Sans',sans-serif}
+.alice-input input::placeholder{color:var(--muted)}
+.alice-input input:focus{outline:none;border-color:var(--alice)}
+.alice-send{width:34px;height:34px;background:linear-gradient(135deg,var(--alice),#a78bfa);border:none;border-radius:8px;color:white;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+/* WELCOME */
+.welcome{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:var(--night);flex-direction:column;padding:32px 24px}
+.welcome-logo{width:72px;height:72px;border-radius:22px;background:rgba(0,200,255,0.1);border:1px solid rgba(0,200,255,0.3);display:flex;align-items:center;justify-content:center;font-size:34px;margin-bottom:24px;box-shadow:0 0 30px rgba(0,200,255,0.2)}
+.welcome h1{font-family:'Space Mono',monospace;font-size:20px;color:var(--cyan);text-align:center;letter-spacing:1px;margin-bottom:8px}
+.welcome p{font-size:13px;color:var(--muted);text-align:center;line-height:1.6;max-width:300px;margin-bottom:28px}
+.welcome-features{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:320px;margin-bottom:28px}
+.feat{padding:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(0,200,255,0.1);border-radius:10px;text-align:center}
+.feat-icon{font-size:20px;margin-bottom:6px}
+.feat-label{font-size:10px;color:var(--muted);line-height:1.4}
+.welcome-actions{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px}
+.btn-primary{padding:14px;background:linear-gradient(135deg,var(--cyan),#0099cc);border:none;border-radius:12px;color:#0a0e1a;font-size:14px;font-weight:500;cursor:pointer;font-family:'DM Sans',sans-serif;text-align:center}
+.btn-secondary{padding:14px;background:rgba(0,200,255,0.08);border:1px solid rgba(0,200,255,0.25);border-radius:12px;color:var(--cyan);font-size:14px;cursor:pointer;font-family:'DM Sans',sans-serif;text-align:center;background:none}
+
+/* TUTORIAL */
+.tuto-overlay{position:fixed;inset:0;z-index:1000;display:none;align-items:flex-end;justify-content:center}
+.tuto-overlay.active{display:flex}
+.tuto-backdrop{position:absolute;inset:0;background:rgba(5,10,22,0.75)}
+.tuto-card{position:relative;background:#0d1829;border:1px solid rgba(0,200,255,0.3);border-radius:20px 20px 0 0;width:100%;max-width:480px;transform:translateY(100%);transition:transform 0.4s cubic-bezier(0.34,1.56,0.64,1);overflow:hidden}
+.tuto-overlay.active .tuto-card{transform:translateY(0)}
+.tuto-progress{display:flex;gap:5px;padding:16px 20px 0}
+.tuto-pip{height:3px;flex:1;border-radius:2px;background:rgba(0,200,255,0.15);transition:background 0.3s}
+.tuto-pip.done{background:var(--cyan)}
+.tuto-body{padding:20px}
+.tuto-icon{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;margin-bottom:14px}
+.tuto-num{font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:6px}
+.tuto-title{font-size:18px;font-weight:500;color:var(--text);margin-bottom:8px;line-height:1.3}
+.tuto-desc{font-size:13px;color:var(--muted);line-height:1.7}
+.tuto-hl{color:var(--cyan);font-weight:500}
+.tuto-footer{padding:14px 20px 24px;display:flex;align-items:center;gap:10px;border-top:1px solid rgba(0,200,255,0.08)}
+.tuto-skip{background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:8px 0;font-family:'DM Sans',sans-serif}
+.tuto-next{flex:1;padding:12px;background:linear-gradient(135deg,var(--cyan),#0099cc);border:none;border-radius:10px;color:#0a0e1a;font-size:14px;font-weight:500;cursor:pointer;font-family:'DM Sans',sans-serif}
+
+/* Spotlight ring */
+.tuto-ring{position:fixed;border:2px solid var(--cyan);border-radius:10px;pointer-events:none;z-index:999;transition:all 0.35s ease;opacity:0;box-shadow:0 0 0 3000px rgba(5,10,22,0.65),0 0 20px rgba(0,200,255,0.4)}
+.tuto-ring.show{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- WELCOME -->
+<div class="welcome" id="welcome">
+  <div class="welcome-logo">🌊</div>
+  <h1>PARIS INONDATION</h1>
+  <p>Votre outil de vigilance collaborative pour gérer le risque inondation à Paris.</p>
+  <div class="welcome-features">
+    <div class="feat"><div class="feat-icon">🗺</div><div class="feat-label">Carte 3D isométrique temps réel</div></div>
+    <div class="feat"><div class="feat-icon">⚠️</div><div class="feat-label">Zones PPRI et niveaux de risque</div></div>
+    <div class="feat"><div class="feat-icon">🤖</div><div class="feat-label">Alice, assistante IA 24h/24</div></div>
+    <div class="feat"><div class="feat-icon">💬</div><div class="feat-label">Remarques collaboratives</div></div>
+  </div>
+  <div class="welcome-actions">
+    <button class="btn-primary" onclick="startTutorial()">✨ Découvrir l'application</button>
+    <button class="btn-secondary" onclick="skipWelcome()">Je connais déjà, passer →</button>
+  </div>
+</div>
+
+<!-- TUTORIAL -->
+<div class="tuto-overlay" id="tutoOverlay">
+  <div class="tuto-backdrop" onclick="skipTutorial()"></div>
+  <div class="tuto-card" id="tutoCard">
+    <div class="tuto-progress" id="tutoPips"></div>
+    <div class="tuto-body" id="tutoBody"></div>
+    <div class="tuto-footer">
+      <button class="tuto-skip" onclick="skipTutorial()">Passer</button>
+      <button class="tuto-next" id="tutoBtn" onclick="nextStep()">Suivant →</button>
+    </div>
+  </div>
+</div>
+<div class="tuto-ring" id="tutoRing"></div>
+
+<!-- APP -->
+<div class="app" id="mainApp" style="visibility:hidden">
+  <div class="hdr">
+    <svg width="28" height="28" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="rgba(0,200,255,0.15)"/><path d="M14 6 L22 10 L22 18 L14 22 L6 18 L6 10Z" fill="none" stroke="#00c8ff" stroke-width="1.5"/><circle cx="14" cy="14" r="3" fill="#00c8ff"/></svg>
+    <div><div class="hdr-title">PARIS INONDATION</div><div class="hdr-sub">Vigilance collaborative</div></div>
+    <div class="hdr-right">
+      <button class="btn-help" id="btnHelp" onclick="startTutorial()" title="Aide / Tutoriel">?</button>
+      <div class="hdr-status"><div class="pulse"></div>EN DIRECT</div>
+    </div>
+  </div>
+
+  <div class="search" id="searchBar">
+    <div class="search-wrap" id="searchWrap">
+      <input type="text" id="addr" placeholder="Tapez une adresse à Paris…" autocomplete="off" oninput="onAddrInput()" onkeypress="if(event.key==='Enter')searchAddress()"/>
+      <div class="search-spinner" id="searchSpinner"></div>
+      <div class="suggestions" id="suggestions"></div>
+    </div>
+    <button class="btn-loc" id="btnLoc" onclick="geolocate()">📍 Me localiser</button>
+  </div>
+
+  <div class="map-zone" id="mapZone">
+    <canvas id="city"></canvas>
+    <div class="map-overlay">
+      <div class="risk-chip" id="riskChip">⚠ ZONE PPRI ROUGE</div>
+      <div class="water-lvl"><div class="water-val" id="waterVal">5.42 m</div><div class="water-label">Niveau Seine NGF</div></div>
+    </div>
+    <div class="legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#ff4444"></div>Zone PPRI</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#1e6bab"></div>Eau</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#00e676"></div>Refuge</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#4a7fc1"></div>Bâtiment</div>
+    </div>
+    <button class="alice-btn" id="aliceBtn" onclick="toggleAlice()">🤖</button>
+    <div class="alice-chat" id="aliceChat">
+      <div class="alice-header">
+        <div class="alice-avatar">🤖</div>
+        <div><div class="alice-name">ALICE</div><div class="alice-status"><div class="pulse" style="background:var(--safe)"></div>Assistante active</div></div>
+        <button class="alice-close" onclick="toggleAlice()">✕</button>
+      </div>
+      <div class="alice-msgs" id="aliceMsgs">
+        <div class="msg msg-alice"><div class="msg-name">Alice</div>Bonjour ! Je suis Alice, votre assistante inondation Paris. Posez-moi vos questions — je suis là pour vous aider à vous préparer et réagir en cas de crue.</div>
+      </div>
+      <div class="alice-quick">
+        <div class="quick-btn" onclick="quickAsk('Suis-je en zone inondable ?')">🗺 Zone inondable ?</div>
+        <div class="quick-btn" onclick="quickAsk('Que faire en cas de crue ?')">🚨 Que faire ?</div>
+        <div class="quick-btn" onclick="quickAsk('Où sont les refuges proches ?')">🏛 Refuges</div>
+        <div class="quick-btn" onclick="quickAsk('Le métro sera-t-il fermé ?')">🚇 Métro fermé ?</div>
+        <div class="quick-btn" onclick="quickAsk('Que mettre dans mon kit urgence ?')">🎒 Kit urgence</div>
+        <div class="quick-btn" onclick="quickAsk('Comment protéger mon domicile ?')">🏠 Protéger</div>
+      </div>
+      <div class="alice-input">
+        <input type="text" id="aliceIn" placeholder="Posez votre question…" onkeypress="if(event.key==='Enter')sendMsg()"/>
+        <button class="alice-send" onclick="sendMsg()">↑</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabsBar">
+    <div class="tab active" onclick="showTab('risque',this)">⚠️ Risque</div>
+    <div class="tab" onclick="showTab('refuges',this)">🏛 Refuges</div>
+    <div class="tab" onclick="showTab('commerces',this)">🛒 Commerces</div>
+    <div class="tab" onclick="showTab('metro',this)">🚇 Métro</div>
+    <div class="tab" onclick="showTab('contacts',this)">📞 Contacts</div>
+    <div class="tab" onclick="showTab('collab',this)">💬 Collab</div>
+  </div>
+
+  <div class="panel" id="infoPanel">
+    <div class="sec active" id="sec-risque">
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,68,68,0.15)">🔴</div><div><div class="p-name">Zone rouge PPRI — Crue centennale 1910</div><div class="p-detail">Niveau attendu +8,60 m NGF à cet emplacement</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,140,0,0.15)">⚡</div><div><div class="p-name">Coupez gaz et électricité</div><div class="p-detail">Au compteur, avant la montée des eaux</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(0,230,118,0.15)">📦</div><div><div class="p-name">Préparez votre kit d'urgence 72h</div><div class="p-detail">Documents, médicaments, eau, radio à piles</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(0,200,255,0.1)">📡</div><div><div class="p-name">Suivez Vigicrues en temps réel</div><div class="p-detail">vigicrues.gouv.fr — alertes niveaux Seine</div></div></div>
+    </div>
+    <div class="sec" id="sec-refuges">
+      <div class="p-item"><div class="p-icon" style="background:rgba(26,92,191,0.2)">🏛</div><div><div class="p-name">Mairie du 4e arrondissement</div><div class="p-detail">2 place Baudoyer — ouvert 24h/crue</div></div><div class="p-right"><div class="p-dist">180m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(0,230,118,0.15)">🏫</div><div><div class="p-name">École Charlemagne</div><div class="p-detail">14 rue Charlemagne</div></div><div class="p-right"><div class="p-dist">320m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,255,255,0.06)">⛪</div><div><div class="p-name">Église Saint-Gervais</div><div class="p-detail">Place Saint-Gervais — Étage +2</div></div><div class="p-right"><div class="p-dist">450m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(0,200,255,0.1)">🏢</div><div><div class="p-name">Centre Paris Anim' Le Marais</div><div class="p-detail">10 impasse Guéménée</div></div><div class="p-right"><div class="p-dist">600m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,68,68,0.1)">🏥</div><div><div class="p-name">Hôtel-Dieu de Paris</div><div class="p-detail">Place du Parvis Notre-Dame</div></div><div class="p-right"><div class="p-dist">850m</div></div></div>
+    </div>
+    <div class="sec" id="sec-commerces">
+      <div class="p-item"><div class="p-icon" style="background:rgba(0,230,118,0.15)">🛒</div><div><div class="p-name">Monoprix Rivoli</div><div class="p-detail">Alimentaire • Lun–Sam 8h–22h</div></div><div class="p-right"><div class="p-dist">210m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(0,200,255,0.1)">💊</div><div><div class="p-name">Pharmacie du Marais</div><div class="p-detail">Ouverte 24h/24 — Garde</div></div><div class="p-right"><div class="p-dist">290m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,200,0,0.1)">🍞</div><div><div class="p-name">Boulangerie Malineau</div><div class="p-detail">Mar–Dim 7h–19h30</div></div><div class="p-right"><div class="p-dist">150m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,140,0,0.1)">🔧</div><div><div class="p-name">BHV Bricolage</div><div class="p-detail">Matériel d'urgence — fermé dim.</div></div><div class="p-right"><div class="p-dist">380m</div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:rgba(255,68,68,0.1)">🏦</div><div><div class="p-name">Distributeur BNP</div><div class="p-detail">Retrait possible avant coupure réseau</div></div><div class="p-right"><div class="p-dist">120m</div></div></div>
+    </div>
+    <div class="sec" id="sec-metro">
+      <div class="p-item"><div class="p-icon" style="background:#c0392b;font-size:11px;font-weight:700;color:white;font-family:monospace">1</div><div><div class="p-name">Hôtel de Ville (L1)</div><div class="p-detail">Fermeture probable — zone inondable</div></div><div class="p-right"><div class="p-status s-closed"></div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:#8e44ad;font-size:11px;font-weight:700;color:white;font-family:monospace">11</div><div><div class="p-name">Rambuteau (L11)</div><div class="p-detail">Fermeture probable</div></div><div class="p-right"><div class="p-status s-closed"></div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:#e67e22;font-size:11px;font-weight:700;color:white;font-family:monospace">7</div><div><div class="p-name">Pont Marie (L7)</div><div class="p-detail">Risque — surveillance active</div></div><div class="p-right"><div class="p-status s-risk"></div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:#1a5cbf;font-size:11px;font-weight:700;color:white;font-family:monospace">14</div><div><div class="p-name">Châtelet (L14)</div><div class="p-detail">Automatique — plus résistante</div></div><div class="p-right"><div class="p-status s-open"></div></div></div>
+      <div class="p-item"><div class="p-icon" style="background:#0a7a3e;font-size:10px;font-weight:700;color:white;font-family:monospace">RER</div><div><div class="p-name">RER A — Châtelet-Les Halles</div><div class="p-detail">Service maintenu (zone haute)</div></div><div class="p-right"><div class="p-status s-open"></div></div></div>
+    </div>
+    <div class="sec" id="sec-contacts">
+      <div class="p-item" style="flex-wrap:wrap;gap:6px">
+        <div style="width:100%;font-size:10px;color:var(--muted);font-weight:500;margin-bottom:2px">NUMÉROS D'URGENCE</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;width:100%">
+          <div style="text-align:center;padding:6px;background:rgba(255,68,68,0.1);border-radius:8px;border:1px solid rgba(255,68,68,0.2)"><div style="font-family:monospace;font-size:16px;color:var(--danger);font-weight:700">15</div><div style="font-size:9px;color:var(--muted)">SAMU</div></div>
+          <div style="text-align:center;padding:6px;background:rgba(255,68,68,0.1);border-radius:8px;border:1px solid rgba(255,68,68,0.2)"><div style="font-family:monospace;font-size:16px;color:var(--danger);font-weight:700">17</div><div style="font-size:9px;color:var(--muted)">Police</div></div>
+          <div style="text-align:center;padding:6px;background:rgba(255,68,68,0.1);border-radius:8px;border:1px solid rgba(255,68,68,0.2)"><div style="font-family:monospace;font-size:16px;color:var(--danger);font-weight:700">18</div><div style="font-size:9px;color:var(--muted)">Pompiers</div></div>
+          <div style="text-align:center;padding:6px;background:rgba(255,68,68,0.1);border-radius:8px;border:1px solid rgba(255,68,68,0.2)"><div style="font-family:monospace;font-size:16px;color:var(--danger);font-weight:700">112</div><div style="font-size:9px;color:var(--muted)">EU</div></div>
+        </div>
+      </div>
+      <div id="contactsList"></div>
+      <div class="p-item" style="cursor:pointer;color:var(--muted);font-size:12px;justify-content:center" onclick="addContact()">+ Ajouter un contact proche</div>
+    </div>
+    <div class="sec" id="sec-collab">
+      <div id="remarksList2"></div>
+      <div style="padding:8px 12px;display:flex;gap:6px">
+        <input type="text" id="rmk" placeholder="Votre observation sur le terrain…" style="flex:1;padding:7px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(0,200,255,0.2);border-radius:8px;color:var(--text);font-size:11px;font-family:'DM Sans',sans-serif"/>
+        <button onclick="postRemark()" style="padding:7px 12px;background:rgba(0,200,255,0.15);border:1px solid rgba(0,200,255,0.3);border-radius:8px;color:var(--cyan);font-size:11px;cursor:pointer">Publier</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════ TUTORIAL ══════════ */
+const STEPS=[
+  {icon:'👋',bg:'rgba(0,200,255,0.1)',title:'Bienvenue sur Paris Inondation',desc:'Cette application vous aide à comprendre votre risque inondation à Paris, trouver des refuges, et réagir en cas de crue. Ce tutoriel vous guide en <span class="tuto-hl">6 étapes rapides</span>.',target:null},
+  {icon:'🔍',bg:'rgba(0,200,255,0.1)',title:'Recherchez votre adresse',desc:'Tapez n\'importe quelle adresse parisienne dans la barre de recherche — des <span class="tuto-hl">suggestions apparaissent automatiquement</span> grâce à OpenStreetMap. Ou appuyez sur <span class="tuto-hl">📍 Me localiser</span> pour utiliser votre GPS.',target:'searchBar'},
+  {icon:'🌆',bg:'rgba(26,92,191,0.15)',title:'Lisez la carte 3D',desc:'La carte isométrique 3D affiche votre quartier. Les <span class="tuto-hl">bâtiments rouges</span> sont en zone inondable PPRI, les <span class="tuto-hl">halos verts</span> indiquent des refuges. Le niveau de la Seine est animé en temps réel.',target:'mapZone'},
+  {icon:'📋',bg:'rgba(255,140,0,0.1)',title:'Naviguez entre les onglets',desc:'Les <span class="tuto-hl">6 onglets</span> en bas donnent accès aux zones de risque, refuges proches, commerces essentiels, état du métro, contacts d\'urgence, et la carte collaborative citoyenne.',target:'tabsBar'},
+  {icon:'🤖',bg:'rgba(108,99,255,0.15)',title:'Parlez à Alice, votre assistante',desc:'Le bouton <span class="tuto-hl">🤖 violet</span> ouvre Alice, une IA spécialisée inondation. Elle répond à toutes vos questions 24h/24 : consignes d\'urgence, PPRI, refuges, assurance, kit d\'urgence…',target:'aliceBtn'},
+  {icon:'✅',bg:'rgba(0,230,118,0.1)',title:"C'est parti !",desc:'Vous êtes prêt·e à utiliser l\'application. Retrouvez ce tutoriel à tout moment via le bouton <span class="tuto-hl">?</span> en haut à droite. En cas d\'urgence réelle : <span class="tuto-hl">Pompiers 18 · SAMU 15</span>.',target:'btnHelp'},
+];
+let step=0;
+
+function showApp(){document.getElementById('mainApp').style.visibility='visible';}
+function skipWelcome(){document.getElementById('welcome').style.display='none';showApp();}
+
+function startTutorial(){
+  document.getElementById('welcome').style.display='none';
+  showApp();
+  step=0;
+  renderStep();
+  document.getElementById('tutoOverlay').classList.add('active');
+}
+function skipTutorial(){
+  document.getElementById('tutoOverlay').classList.remove('active');
+  const r=document.getElementById('tutoRing');r.classList.remove('show');
+}
+function nextStep(){
+  if(step>=STEPS.length-1){skipTutorial();return;}
+  step++;renderStep();
+}
+
+function renderStep(){
+  const s=STEPS[step],n=STEPS.length;
+  document.getElementById('tutoPips').innerHTML=STEPS.map((_,i)=>`<div class="tuto-pip${i<=step?' done':''}"></div>`).join('');
+  document.getElementById('tutoBody').innerHTML=`<div class="tuto-icon" style="background:${s.bg}">${s.icon}</div><div class="tuto-num">ÉTAPE ${step+1} / ${n}</div><div class="tuto-title">${s.title}</div><div class="tuto-desc">${s.desc}</div>`;
+  document.getElementById('tutoBtn').textContent=step===n-1?'Commencer ✓':'Suivant →';
+
+  const ring=document.getElementById('tutoRing');
+  if(s.target){
+    const el=document.getElementById(s.target);
+    if(el){
+      const r=el.getBoundingClientRect();
+      Object.assign(ring.style,{left:r.left-6+'px',top:r.top-6+'px',width:r.width+12+'px',height:r.height+12+'px'});
+      ring.classList.add('show');
+      return;
+    }
+  }
+  ring.classList.remove('show');
+}
+
+/* ══════════ ADDRESS SEARCH ══════════ */
+let searchTimer=null;
+
+function onAddrInput(){
+  clearTimeout(searchTimer);
+  const v=document.getElementById('addr').value.trim();
+  if(v.length<3){hideSugg();return;}
+  searchTimer=setTimeout(()=>fetchSugg(v),420);
+}
+
+async function fetchSugg(q){
+  document.getElementById('searchSpinner').style.display='block';
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q+', Paris, France')}&format=json&limit=5&addressdetails=1&accept-language=fr`,{headers:{'User-Agent':'ParisInondationApp/1.0'}});
+    const d=await r.json();
+    renderSugg(d);
+  }catch(e){hideSugg();}
+  document.getElementById('searchSpinner').style.display='none';
+}
+
+function renderSugg(res){
+  const box=document.getElementById('suggestions');
+  if(!res.length){hideSugg();return;}
+  box.innerHTML=res.map(r=>{
+    const parts=r.display_name.split(',').slice(0,3).join(', ');
+    return`<div class="suggestion" onclick="selectAddr('${r.display_name.replace(/'/g,"&#39;")}',${r.lat},${r.lon})"><span class="sugg-icon">📍</span><span>${parts}</span></div>`;
+  }).join('');
+  box.style.display='block';
+}
+
+function hideSugg(){document.getElementById('suggestions').style.display='none';}
+
+function selectAddr(label,lat,lon){
+  document.getElementById('addr').value=label.split(',').slice(0,3).join(', ');
+  hideSugg();
+  updateLoc(parseFloat(lat),parseFloat(lon));
+}
+
+async function searchAddress(){
+  const q=document.getElementById('addr').value.trim();if(!q)return;
+  document.getElementById('searchSpinner').style.display='block';
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q+', Paris, France')}&format=json&limit=1&accept-language=fr`,{headers:{'User-Agent':'ParisInondationApp/1.0'}});
+    const d=await r.json();
+    if(d.length) selectAddr(d[0].display_name,d[0].lat,d[0].lon);
+  }catch(e){}
+  document.getElementById('searchSpinner').style.display='none';
+}
+
+function geolocate(){
+  if(!navigator.geolocation){alert('Géolocalisation non disponible.');return;}
+  navigator.geolocation.getCurrentPosition(
+    p=>{updateLoc(p.coords.latitude,p.coords.longitude);revGeocode(p.coords.latitude,p.coords.longitude);},
+    ()=>{document.getElementById('addr').value='Île de la Cité, Paris 4e (exemple)';updateLoc(48.8534,2.3488);}
+  );
+}
+
+async function revGeocode(lat,lon){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=fr`,{headers:{'User-Agent':'ParisInondationApp/1.0'}});
+    const d=await r.json();
+    if(d.display_name) document.getElementById('addr').value=d.display_name.split(',').slice(0,3).join(', ');
+  }catch(e){}
+}
+
+document.addEventListener('click',e=>{if(!e.target.closest('#searchWrap'))hideSugg();});
+
+function updateLoc(lat,lon){
+  const chip=document.getElementById('riskChip');
+  const dist=Math.abs(lat-48.853)*111000;
+  if(dist<400){chip.textContent='⚠ ZONE PPRI ROUGE';chip.style.background='rgba(255,68,68,0.9)';}
+  else if(dist<900){chip.textContent='⚡ ZONE PPRI ORANGE';chip.style.background='rgba(255,140,0,0.9)';}
+  else{chip.textContent='✓ HORS ZONE PPRI';chip.style.background='rgba(0,160,70,0.9)';}
+}
+
+/* ══════════ MAP 3D ══════════ */
+const canvas=document.getElementById('city'),ctx=canvas.getContext('2d');
+let W,H,wa=0;
+
+function resize(){const p=canvas.parentElement;W=canvas.width=p.offsetWidth;H=canvas.height=p.offsetHeight;}
+
+function iso(x,y){return{x:W/2+(x-y)*28,y:H*0.42+(x+y)*14};}
+
+const BLDS=[
+  {gx:0,gy:-2,h:55,t:'o'},{gx:1,gy:-2,h:40,t:'r'},
+  {gx:-1,gy:-1,h:65,t:'o'},{gx:0,gy:-1,h:35,t:'r'},{gx:2,gy:-1,h:50,t:'o'},
+  {gx:-2,gy:0,h:45,t:'r'},{gx:-1,gy:0,h:30,t:'r'},{gx:1,gy:0,h:70,t:'o'},{gx:2,gy:0,h:40,t:'r'},
+  {gx:-2,gy:1,h:55,t:'g'},{gx:0,gy:1,h:38,t:'r'},{gx:2,gy:1,h:35,t:'d'},
+  {gx:-1,gy:2,h:42,t:'r'},{gx:0,gy:2,h:50,t:'o'},{gx:1,gy:2,h:30,t:'d'},
+];
+const CL={o:['rgba(30,80,150,.9)','rgba(20,60,120,.9)','rgba(40,100,180,.85)'],r:['rgba(25,50,100,.9)','rgba(18,38,80,.9)','rgba(32,65,120,.85)'],g:['rgba(0,80,50,.9)','rgba(0,60,38,.9)','rgba(0,110,65,.85)'],d:['rgba(80,20,20,.9)','rgba(60,15,15,.9)','rgba(100,25,25,.85)']};
+
+function draw(){
+  if(!W||!H){resize();requestAnimationFrame(draw);return;}
+  ctx.clearRect(0,0,W,H);wa+=0.02;
+  const sk=ctx.createLinearGradient(0,0,0,H);sk.addColorStop(0,'#070b15');sk.addColorStop(1,'#0f1a2e');ctx.fillStyle=sk;ctx.fillRect(0,0,W,H);
+  for(let i=0;i<60;i++){ctx.beginPath();ctx.arc((i*137)%W,(i*97)%(H*.45),.8,0,Math.PI*2);ctx.fillStyle=`rgba(200,220,255,${.3+.4*Math.sin(i+wa)})`;ctx.fill();}
+  const tiles=[];for(let x=-4;x<=4;x++)for(let y=-4;y<=4;y++)tiles.push({x,y});tiles.sort((a,b)=>(a.x+a.y)-(b.x+b.y));
+  tiles.forEach(({x,y})=>{
+    const p=iso(x,y),s=28,iW=(x===-3)||(y===-3&&x<0),iD=(x>0&&y>0),iR=(x===0||y===0);
+    ctx.beginPath();ctx.moveTo(p.x,p.y-s);ctx.lineTo(p.x+s*1.4,p.y);ctx.lineTo(p.x,p.y+s);ctx.lineTo(p.x-s*1.4,p.y);ctx.closePath();
+    if(iW){const w=Math.sin(x+y+wa)*.15;ctx.fillStyle=`rgba(20,${80+Math.round(w*30)},${160+Math.round(w*20)},.9)`;}
+    else if(iD)ctx.fillStyle='rgba(60,15,15,.8)';
+    else if(iR)ctx.fillStyle='rgba(20,25,40,.9)';
+    else ctx.fillStyle='rgba(12,20,38,.85)';
+    ctx.fill();ctx.strokeStyle='rgba(0,200,255,.08)';ctx.lineWidth=.5;ctx.stroke();
+    if(iR){ctx.strokeStyle='rgba(0,200,255,.15)';ctx.beginPath();ctx.moveTo(p.x-s*.7,p.y);ctx.lineTo(p.x+s*.7,p.y);ctx.stroke();}
+    if(iW){ctx.strokeStyle=`rgba(0,200,255,${.2+.15*Math.sin(x*2+y+wa*2)})`;ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(p.x-s*.5,p.y-2);ctx.lineTo(p.x+s*.3,p.y-2);ctx.stroke();}
+    if(iD){ctx.beginPath();ctx.moveTo(p.x,p.y-s);ctx.lineTo(p.x+s*1.4,p.y);ctx.lineTo(p.x,p.y+s);ctx.lineTo(p.x-s*1.4,p.y);ctx.closePath();ctx.fillStyle=`rgba(255,60,60,${.06+.04*Math.sin(wa+x+y)})`;ctx.fill();}
+  });
+  [...BLDS].sort((a,b)=>(a.gx+a.gy)-(b.gx+b.gy)).forEach(b=>{
+    const p=iso(b.gx,b.gy),s=28,h=b.h,c=CL[b.t]||CL.r;
+    ctx.beginPath();ctx.moveTo(p.x+s*1.4,p.y);ctx.lineTo(p.x+s*1.4,p.y-h);ctx.lineTo(p.x,p.y-s-h);ctx.lineTo(p.x,p.y-s);ctx.closePath();ctx.fillStyle=c[1];ctx.fill();
+    ctx.beginPath();ctx.moveTo(p.x-s*1.4,p.y);ctx.lineTo(p.x-s*1.4,p.y-h);ctx.lineTo(p.x,p.y-s-h);ctx.lineTo(p.x,p.y-s);ctx.closePath();ctx.fillStyle=c[0];ctx.fill();
+    ctx.beginPath();ctx.moveTo(p.x,p.y-s-h);ctx.lineTo(p.x+s*1.4,p.y-h);ctx.lineTo(p.x,p.y-h+s);ctx.lineTo(p.x-s*1.4,p.y-h);ctx.closePath();ctx.fillStyle=c[2];ctx.fill();
+    ctx.strokeStyle='rgba(0,200,255,.12)';ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(p.x,p.y-s);ctx.lineTo(p.x,p.y-s-h);ctx.moveTo(p.x+s*1.4,p.y);ctx.lineTo(p.x+s*1.4,p.y-h);ctx.moveTo(p.x-s*1.4,p.y);ctx.lineTo(p.x-s*1.4,p.y-h);ctx.stroke();
+    if(b.t==='o'||b.t==='r'){for(let r=0;r<Math.floor(h/14);r++)for(let w=0;w<2;w++){const l=((r*3+w*7+b.gx*5+b.gy*11)%10)>2;ctx.fillStyle=l?`rgba(255,220,100,${.4+.3*Math.sin(wa+r+w)})`:'rgba(20,40,80,.5)';ctx.fillRect(p.x+6+w*9-s*.3,p.y-s-h+r*14+5,5,7);}}
+    if(b.t==='g'){ctx.shadowBlur=15;ctx.shadowColor='rgba(0,230,118,.6)';ctx.strokeStyle='rgba(0,230,118,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.x,p.y-s-h);ctx.lineTo(p.x+s*1.4,p.y-h);ctx.lineTo(p.x,p.y-h+s);ctx.lineTo(p.x-s*1.4,p.y-h);ctx.closePath();ctx.stroke();ctx.shadowBlur=0;}
+  });
+  const pin=iso(0,0);
+  ctx.shadowBlur=20;ctx.shadowColor='rgba(0,200,255,.8)';ctx.beginPath();ctx.arc(pin.x,pin.y-28,8,0,Math.PI*2);ctx.fillStyle='rgba(0,200,255,.9)';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1.5;ctx.stroke();ctx.shadowBlur=0;
+  ctx.beginPath();ctx.moveTo(pin.x,pin.y-20);ctx.lineTo(pin.x-5,pin.y-12);ctx.lineTo(pin.x+5,pin.y-12);ctx.closePath();ctx.fillStyle='rgba(0,200,255,.9)';ctx.fill();
+  document.getElementById('waterVal').textContent=(5.42+.08*Math.sin(wa*.3)).toFixed(2)+' m';
+  requestAnimationFrame(draw);
+}
+window.addEventListener('resize',resize);resize();draw();
+
+/* ══════════ UI HELPERS ══════════ */
+function showTab(n,el){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));document.querySelectorAll('.sec').forEach(s=>s.classList.remove('active'));el.classList.add('active');document.getElementById('sec-'+n).classList.add('active');}
+
+const remarks=[{u:'Marie T.',t:'Quai de la Mégisserie : niveau très haut, berges à 50 cm',time:'2h'},{u:'Jean-Paul',t:'Mairie 4e confirmée ouverte, eau et couvertures disponibles',time:'4h'},{u:'Nathalie',t:'Station Châtelet : sortie 1 fermée, utilisez sortie 4',time:'5h'}];
+function renderRemarks(){document.getElementById('remarksList2').innerHTML=remarks.map(r=>`<div style="padding:8px 14px;border-bottom:1px solid rgba(255,255,255,.04)"><div style="font-size:10px;color:var(--cyan);font-weight:500">${r.u} <span style="color:var(--muted)">· il y a ${r.time}</span></div><div style="font-size:11px;margin-top:3px;color:var(--text)">${r.t}</div></div>`).join('');}
+renderRemarks();
+function postRemark(){const v=document.getElementById('rmk').value.trim();if(!v)return;remarks.unshift({u:'Vous',t:v,time:'maintenant'});renderRemarks();document.getElementById('rmk').value='';}
+
+const contacts=[{name:'Maman',role:'Contact famille',color:'#9b59b6'},{name:'Voisin Pierre',role:'2e étage — clé de secours',color:'#27ae60'}];
+function renderContacts(){document.getElementById('contactsList').innerHTML=contacts.map((c,i)=>`<div class="p-item"><div style="width:30px;height:30px;border-radius:50%;background:${c.color};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;color:white;flex-shrink:0">${c.name[0]}</div><div><div class="p-name">${c.name}</div><div class="p-detail">${c.role}</div></div><div style="margin-left:auto;display:flex;gap:6px"><div style="padding:4px 8px;background:rgba(0,200,255,.1);border:1px solid rgba(0,200,255,.2);border-radius:6px;font-size:10px;color:var(--cyan);cursor:pointer">📞</div><div style="padding:4px 8px;background:rgba(255,68,68,.1);border:1px solid rgba(255,68,68,.2);border-radius:6px;font-size:10px;color:var(--danger);cursor:pointer" onclick="removeContact(${i})">✕</div></div></div>`).join('');}
+renderContacts();
+function addContact(){const n=prompt('Prénom :');if(!n)return;const r=prompt('Rôle / relation :') ||'Contact';contacts.push({name:n,role:r,color:['#3498db','#9b59b6','#e74c3c','#16a085'][contacts.length%4]});renderContacts();}
+function removeContact(i){contacts.splice(i,1);renderContacts();}
+
+/* ══════════ ALICE ══════════ */
+let aliceOpen=false;
+function toggleAlice(){aliceOpen=!aliceOpen;document.getElementById('aliceChat').classList.toggle('open',aliceOpen);if(aliceOpen)document.getElementById('aliceIn').focus();}
+function quickAsk(q){document.getElementById('aliceIn').value=q;sendMsg();}
+
+const KB={
+  'zone inondable':'Votre adresse est en zone rouge PPRI. En cas de crue centennale (1910), le niveau pourrait atteindre +8,60 m NGF ici. Préparez un plan d\'évacuation dès maintenant.',
+  'que faire|cas de crue':'① Montez aux étages avec vos documents ② Coupez gaz et électricité ③ Pas de voiture ④ Rejoignez un refuge ⑤ Appelez le 15/17/18 si urgence vitale.',
+  'refuge|lieu sûr':'Refuges proches : 🏛 Mairie 4e (180m) — 🏫 École Charlemagne (320m) — ⛪ Saint-Gervais (450m) — 🏥 Hôtel-Dieu (850m). Halos verts sur la carte.',
+  'métro|metro|ratp':'Hôtel de Ville (L1) et Rambuteau (L11) fermeront probablement. Ligne 14 et RER A sont plus résistants. Consultez l\'appli RATP pour les alertes.',
+  'prochaine crue|vigicrues|prévision':'Surveillez vigicrues.gouv.fr. Niveau actuel : 5,42m NGF à Austerlitz. Alerte orange à 5,50m.',
+  'protéger|domicile|maison':'① Batardeaux aux portes ② Meubles en hauteur ③ Voiture déplacée ④ Coupez l\'électricité ⑤ Photos pour assurance.',
+  'kit|urgence|sac':'Kit 72h : papiers d\'identité, médicaments, 3L d\'eau/pers/jour, aliments secs, radio à piles, lampe torche, chargeur portable, couverture de survie.',
+  'assurance':'Déclarez le sinistre dans les 10 jours après arrêté de catastrophe naturelle (loi Barnier). Photographiez tout. Contactez votre assureur dès la décrue.',
+  'contact|urgence|numéro':'🚒 18 · 🚑 15 · 🚔 17 · 🌍 112 · ℹ️ Mairie Paris 3975',
+  'ppri':'Zone rouge = crue 1910, risque fort. Zone orange = risque modéré. Zone bleue = risque faible. Consultez le PLU de votre mairie.',
+  'enfant|animaux':'Pour les animaux : SPA 01 43 80 40 66. Pour les enfants : expliquez simplement, mettez jouets/doudous dans le kit urgence.',
+  'voiture|véhicule':'30 cm d\'eau flottent une voiture. Déplacez-la dès l\'alerte orange. Évitez absolument les parkings souterrains.',
+  'tutoriel|aide':'Appuyez sur le bouton <strong>?</strong> en haut à droite pour revoir le tutoriel complet.',
+  'adresse|recherche':'Tapez dans la barre de recherche — les suggestions OpenStreetMap apparaissent automatiquement. Ou utilisez le GPS avec 📍 Me localiser.',
+};
+
+async function sendMsg(){
+  const inp=document.getElementById('aliceIn'),q=inp.value.trim();if(!q)return;inp.value='';
+  const msgs=document.getElementById('aliceMsgs');
+  msgs.innerHTML+=`<div class="msg msg-user">${q}</div>`;
+  const typing=document.createElement('div');typing.className='msg msg-alice';typing.innerHTML='<div class="msg-name">Alice</div><div class="msg-typing"><div class="dot-t"></div><div class="dot-t"></div><div class="dot-t"></div></div>';
+  msgs.appendChild(typing);msgs.scrollTop=msgs.scrollHeight;
+  const ql=q.toLowerCase();let local=null;
+  for(const[k,v] of Object.entries(KB))if(k.split('|').some(x=>ql.includes(x))){local=v;break;}
+  if(local){setTimeout(()=>{typing.innerHTML=`<div class="msg-name">Alice</div>${local}`;msgs.scrollTop=msgs.scrollHeight;},800);return;}
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,system:`Tu es Alice, assistante IA spécialisée risque inondation à Paris. Réponds en français, concis (3-5 phrases), bienveillant. Connais le PPRI Seine, protocoles d'urgence parisiens, refuges, RATP en crue. Réponds directement sans introduction générique.`,messages:[{role:'user',content:q}]})});
+    const d=await r.json();
+    typing.innerHTML=`<div class="msg-name">Alice</div>${d.content?.map(c=>c.text||'').join('')||'Consultez vigicrues.gouv.fr ou appelez le 3975.'}`;
+  }catch(e){typing.innerHTML=`<div class="msg-name">Alice</div>Je suis temporairement hors ligne. En urgence : pompiers 18, SAMU 15.`;}
+  msgs.scrollTop=msgs.scrollHeight;
+}
+</script>
+</body>
+</html>
